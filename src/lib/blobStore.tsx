@@ -180,10 +180,16 @@ export async function putBlobAs(id: string, blob: Blob): Promise<void> {
 export async function getBlob(id: string): Promise<Blob | null> {
   // 서버 모드에서 저장된 값은 공개 URL — 그대로 받아 온다 (백업 zip 내보내기 등에서 사용)
   if (/^https?:/.test(id)) {
+    let res: Response;
     try {
-      const res = await fetch(id);
-      return res.ok ? await res.blob() : null;
-    } catch { return null; }
+      res = await fetch(id);
+    } catch (err) {
+      throw new Error(`저장소 주소에 접속하지 못했습니다: ${err instanceof Error ? err.message : String(err)}`);
+    }
+    if (!res.ok) {
+      throw new Error(`저장소가 파일을 반환하지 않았습니다 (HTTP ${res.status} ${res.statusText}). 버킷 공개 설정 또는 파일 주소를 확인해야 합니다.`);
+    }
+    return await res.blob();
   }
   const db = await openDb();
   return new Promise((resolve, reject) => {
