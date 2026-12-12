@@ -1595,7 +1595,8 @@ function LogoControls() {
  *  그냥 무시해 버려서, 커스텀 커서가 곳곳에서 시스템 커서로 되돌아가 "깨져 보이는" 원인이 된다.
  *  .cur/.ani는 자체 포맷이라 그대로 두고, 일반 이미지만 128px 이내로 줄인다. */
 async function fitCursorImage(f: File): Promise<{ blob: Blob; resized: boolean }> {
-  if (/\.(cur|ani)$/i.test(f.name)) return { blob: f, resized: false };
+  if (/\.ani$/i.test(f.name)) return { blob: new Blob([f], { type: 'image/ani' }), resized: false };
+  if (/\.cur$/i.test(f.name)) return { blob: f, resized: false };
   const url = URL.createObjectURL(f);
   try {
     const img = await new Promise<HTMLImageElement>((ok, no) => {
@@ -1635,6 +1636,12 @@ function CursorRow({ state }: { state: CursorState }) {
     setPreviewError('파일 확인 중…');
     (async () => {
       try {
+        // 서버의 정적 이미지/커서 파일은 URL을 직접 사용해 CORS fetch를 피한다.
+        if (/^https?:/.test(entry.imgId) && !/\.ani(?:[?#]|$)/i.test(entry.imgId)) {
+          setUrl(entry.imgId);
+          setPreviewError('');
+          return;
+        }
         const b = await getBlob(entry.imgId);
         if (cancelled) return;
         if (!b) {
