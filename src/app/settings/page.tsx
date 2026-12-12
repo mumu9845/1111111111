@@ -1591,9 +1591,9 @@ function LogoControls() {
   );
 }
 
-/** 커서 이미지 규격 맞추기 (v1.9 사용자 발견) — 브라우저는 128px를 넘는 이미지를 커서로 쓰지 못하고
- *  그냥 무시해 버려서, 커스텀 커서가 곳곳에서 시스템 커서로 되돌아가 "깨져 보이는" 원인이 된다.
- *  .cur/.ani는 자체 포맷이라 그대로 두고, 일반 이미지만 128px 이내로 줄인다. */
+/** 커서 이미지 규격 맞추기 — 일반 이미지 커서는 32px를 기준으로 축소한다.
+ *  128px는 브라우저 허용 상한에 가까워 실제 포인터로 쓰기에는 지나치게 클 수 있다.
+ *  .cur/.ani는 자체 포맷을 유지한다. GIF는 현재 첫 프레임을 정적 PNG로 축소한다. */
 async function fitCursorImage(f: File): Promise<{ blob: Blob; resized: boolean }> {
   if (/\.ani$/i.test(f.name)) return { blob: new Blob([f], { type: 'image/ani' }), resized: false };
   if (/\.cur$/i.test(f.name)) return { blob: f, resized: false };
@@ -1604,8 +1604,8 @@ async function fitCursorImage(f: File): Promise<{ blob: Blob; resized: boolean }
       i.onload = () => ok(i); i.onerror = no; i.src = url;
     });
     const max = Math.max(img.width, img.height);
-    if (max <= 128) return { blob: f, resized: false };
-    const k = 128 / max;
+    if (max <= 32) return { blob: f, resized: false };
+    const k = 32 / max;
     const c = document.createElement('canvas');
     c.width = Math.max(1, Math.round(img.width * k));
     c.height = Math.max(1, Math.round(img.height * k));
