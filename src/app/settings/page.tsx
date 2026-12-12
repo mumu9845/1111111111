@@ -1624,18 +1624,33 @@ function CursorRow({ state }: { state: CursorState }) {
   const toast = useToast();
   const entry = st.states[state];
   // .ani는 <img>로 표시되지 않아 첫 프레임(.cur)을 뽑아 미리보기 (v1.9)
+  // 파일 참조가 끊겼거나 IndexedDB/Storage 읽기가 실패하면 +만 보이지 않도록 원인을 표시한다.
   const [url, setUrl] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState('');
   useEffect(() => {
-    if (!entry?.imgId) { setUrl(null); return; }
+    if (!entry?.imgId) { setUrl(null); setPreviewError(''); return; }
     let cancelled = false;
     let obj: string | null = null;
-    getBlob(entry.imgId).then(async b => {
-      if (!b || cancelled) return;
-      const ani = parseAni(await b.arrayBuffer());
-      if (cancelled) return;
-      obj = URL.createObjectURL(ani ? ani.frames[0] : b);
-      setUrl(obj);
-    });
+    setUrl(null);
+    setPreviewError('파일 확인 중…');
+    (async () => {
+      try {
+        const b = await getBlob(entry.imgId);
+        if (cancelled) return;
+        if (!b) {
+          setPreviewError('저장된 파일을 찾지 못했습니다. 다시 업로드해 주세요.');
+          return;
+        }
+        const ani = parseAni(await b.arrayBuffer());
+        if (cancelled) return;
+        obj = URL.createObjectURL(ani ? ani.frames[0] : b);
+        setUrl(obj);
+        setPreviewError('');
+      } catch (err) {
+        if (cancelled) return;
+        setPreviewError(`파일을 읽지 못했습니다: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    })();
     return () => { cancelled = true; if (obj) URL.revokeObjectURL(obj); };
   }, [entry?.imgId]);
   const inputId = `curFile-${state}`;
@@ -1649,9 +1664,11 @@ function CursorRow({ state }: { state: CursorState }) {
           display: 'grid', placeItems: 'center', overflow: 'hidden', flexShrink: 0,
         }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {url ? <img src={url} alt="" style={{ maxWidth: 32, maxHeight: 32 }} /> : <span style={{ color: 'var(--faint)', fontSize: 14 }}>✛</span>}
+          {url ? <img src={url} alt="" onError={() => { setUrl(null); setPreviewError('파일은 불러왔지만 브라우저가 이미지 미리보기를 표시하지 못했습니다.'); }} style={{ maxWidth: 32, maxHeight: 32 }} /> : <span style={{ color: 'var(--faint)', fontSize: 14 }}>✛</span>}
         </span>
-        <div><b>{CURSOR_STATE_LABEL[state].label}</b><small>{CURSOR_STATE_LABEL[state].desc}</small></div>
+        <div><b>{CURSOR_STATE_LABEL[state].label}</b><small>{CURSOR_STATE_LABEL[state].desc}</small>
+          {previewError && <small role="status" style={{ color: previewError.includes('완료') || previewError.includes('확인 중') ? 'var(--faint)' : '#c44', maxWidth: 300, whiteSpace: 'normal' }}>{previewError}</small>}
+        </div>
       </div>
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <input id={inputId} type="file" accept="image/png,image/gif,image/webp,image/x-icon,.cur,.ani" style={{ display: 'none' }}
@@ -1659,9 +1676,17 @@ function CursorRow({ state }: { state: CursorState }) {
             const f = e.target.files?.[0];
             e.target.value = '';
             if (!f) return;
-            const { blob, resized } = await fitCursorImage(f);
-            setEntry({ imgId: await putBlob(blob) });
-            if (resized) toast('커서로 쓸 수 있게 128px 이내로 줄였습니다 (원본이 너무 컸음)');
+            try {
+              const { blob, resized } = await fitCursorImage(f);
+              const imgId = await putBlob(blob);
+              setEntry({ imgId });
+              setPreviewError('파일 저장 완료. 미리보기를 불러오는 중…');
+              if (resized) toast('커서로 쓸 수 있게 128px 이내로 줄였습니다 (원본이 너무 컸음)');
+            } catch (err) {
+              const message = err instanceof Error ? err.message : String(err);
+              setPreviewError(`업로드 실패: ${message}`);
+              toast(`커서 파일 저장 실패: ${message}`);
+            }
           }} />
         <button className="btn btn-ghost" style={{ height: 33, padding: '0 12px', fontSize: 11 }}
           onClick={() => document.getElementById(inputId)?.click()}>{entry ? 'CHANGE' : 'UPLOAD'}</button>
