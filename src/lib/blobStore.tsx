@@ -17,6 +17,7 @@ function extOf(blob: Blob): string {
   if (t.includes('gif')) return 'gif';
   if (t.includes('webp')) return 'webp';
   if (t.includes('svg')) return 'svg';
+  if (t.includes('ani')) return 'ani';
   if (t.includes('jpeg') || t.includes('jpg')) return 'jpg';
   if (t.includes('font') || t.includes('woff')) return 'woff2';
   // 동영상 (커플홈) — 올바른 확장자라야 브라우저가 바로 재생한다
