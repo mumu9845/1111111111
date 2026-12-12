@@ -102,6 +102,18 @@ async function putBlobNew(blob: Blob): Promise<string> {
 
 async function putBlobRaw(blob: Blob): Promise<string> {
   const be = isServerMode() ? backend() : null;
+  // ANI는 프레임 추출을 위해 원본 바이트를 읽어야 한다. Firebase Storage의 다운로드 URL은
+  // 브라우저 fetch에서 버킷 CORS 설정에 막힐 수 있으므로, 작은 ANI 파일은 data URL로 설정에 보관한다.
+  // PNG/GIF 등 일반 이미지는 기존 Storage 업로드 경로를 그대로 사용한다.
+  if (be && blob.type === 'image/ani') {
+    const dataUrl = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('ANI 파일을 읽지 못했습니다.'));
+      reader.onerror = () => reject(reader.error ?? new Error('ANI 파일을 읽지 못했습니다.'));
+      reader.readAsDataURL(blob);
+    });
+    return dataUrl;
+  }
   if (be) return be.uploadFile(blob, extOf(blob));   // 서버 모드 — 공개 URL 반환
   const id = newId();
   const db = await openDb();
@@ -179,6 +191,11 @@ export async function putBlobAs(id: string, blob: Blob): Promise<void> {
 }
 
 export async function getBlob(id: string): Promise<Blob | null> {
+  // ANI data URL은 Firebase Storage CORS를 거치지 않고 브라우저内에서 Blob으로 복원한다.
+  if (id.startsWith('data:')) {
+    const res = await fetch(id);
+    return await res.blob();
+  }
   // 서버 모드에서 저장된 값은 공개 URL — 그대로 받아 온다 (백업 zip 내보내기 등에서 사용)
   if (/^https?:/.test(id)) {
     let res: Response;
