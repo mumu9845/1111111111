@@ -63,6 +63,15 @@ export function CursorLayer() {
       for (const key of Object.keys(st.states) as CursorState[]) {
         const entry = st.states[key];
         if (!entry) continue;
+        const rule = RULES[key];
+        // 서버 공개 이미지(PNG/GIF/CUR)는 fetch로 다시 읽지 않고 URL을 CSS에 직접 지정한다.
+        // 교차 출처 fetch(CORS) 실패로 커서 전체가 중단되는 것을 방지한다.
+        if (/^https?:/.test(entry.imgId) && !/\.ani(?:[?#]|$)/i.test(entry.imgId)) {
+          staticParts.push(`${rule.sel}{cursor:url("${entry.imgId}") ${entry.hx} ${entry.hy}, ${rule.fallback} !important}`);
+          const vn = VAR_NAME[key];
+          if (vn) staticParts.push(`:root{${vn}:url("${entry.imgId}") ${entry.hx} ${entry.hy}, ${rule.fallback}}`);
+          continue;
+        }
         const blob = await getBlob(entry.imgId);
         if (!blob || cancelled) continue;
         const buf = await blob.arrayBuffer();
